@@ -1,0 +1,13 @@
+# credentials & session state — never commit
+.env
+.env.*
+!.env.example
+*cookies*
+*token*
+*.pem
+*.key
+id_rsa*
+# OS / editor / caches
+.DS_Store
+__pycache__/
+node_modules/
