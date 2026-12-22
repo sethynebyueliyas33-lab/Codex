@@ -43,10 +43,11 @@ jobs:
               text = strip_code(md.read_text(errors='ignore'))
               # inline links/images plus reference-style definitions
               links = re.findall(r'\]\(\s*(<[^>]+>|[^\s)]+)(?:\s+"[^"]*")?\s*\)', text)
-              links += re.findall(r'^\s{0,3}\[[^\]]+\]:\s*(<[^>]+>|\S+)', text, re.M)
+              # footnote definitions ([^1]: prose) are not links
+              links += re.findall(r'^\s{0,3}\[(?!\^)[^\]]+\]:\s*(<[^>]+>|\S+)', text, re.M)
               for raw in links:
                   link = raw[1:-1] if raw.startswith('<') else raw
-                  if link.startswith(('http://', 'https://', 'mailto:', 'ftp:', 'data:', 'tel:')):
+                  if link.startswith(('http://', 'https://', '//', 'mailto:', 'ftp:', 'data:', 'tel:')):
                       continue
                   path, _, frag = link.partition('#')
                   path = urllib.parse.unquote(path)
