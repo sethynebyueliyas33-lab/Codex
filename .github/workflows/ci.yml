@@ -8,22 +8,37 @@ jobs:
       - name: Relative Markdown links resolve
         run: |
           python3 - <<'PY'
-          import pathlib, re, sys
+          import pathlib, re, sys, urllib.parse
+          def slug(heading):
+              # GitHub anchor slug: lowercase, drop punctuation, spaces to '-'
+              return re.sub(r'[^\w\- ]', '', heading.strip().lower()).replace(' ', '-')
+          def anchors(md):
+              text = md.read_text(errors='ignore')
+              seen, out = {}, set()
+              for h in re.findall(r'^#{1,6}\s+(.*)$', text, re.M):
+                  base = slug(h)
+                  n = seen.get(base, 0)
+                  seen[base] = n + 1
+                  out.add(base if n == 0 else f"{base}-{n}")
+              return out
           broken = []
           for md in pathlib.Path('.').rglob('*.md'):
               if '.git' in md.parts:
                   continue
               for m in re.finditer(r'\]\(([^)]+)\)', md.read_text(errors='ignore')):
                   link = m.group(1).strip()
-                  if link.startswith(('http://', 'https://', 'mailto:', '#')):
+                  if link.startswith(('http://', 'https://', 'mailto:')):
                       continue
-                  path = link.partition('#')[0]
-                  if path and not (md.parent / path).exists():
+                  path, _, frag = link.partition('#')
+                  target = md if not path else md.parent / urllib.parse.unquote(path)
+                  if path and not target.exists():
                       broken.append(f"{md}: {link}")
+                  elif frag and target.suffix == '.md' and urllib.parse.unquote(frag) not in anchors(target):
+                      broken.append(f"{md}: {link} (no such heading)")
           if broken:
               print('\n'.join(broken))
               sys.exit(1)
-          print('all relative Markdown links resolve')
+          print('all relative Markdown links and anchors resolve')
           PY
       - name: Secret scan (fail if obvious credentials slip in)
         run: |
