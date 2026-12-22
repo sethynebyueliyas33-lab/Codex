@@ -1,5 +1,7 @@
 name: ci
 on: [push, pull_request]
+permissions:
+  contents: read
 jobs:
   docs:
     runs-on: ubuntu-latest
@@ -11,9 +13,21 @@ jobs:
           import pathlib, re, sys, urllib.parse
           def slug(heading):
               # GitHub anchor slug: lowercase, drop punctuation, spaces to '-'
+              heading = re.sub(r'\[([^\]]*)\]\([^)]*\)', r'\1', heading)
               return re.sub(r'[^\w\- ]', '', heading.strip().lower()).replace(' ', '-')
+          def strip_code(text):
+              # Example links in fenced/inline code are documentation,
+              # not links that must resolve.
+              kept, in_fence = [], False
+              for line in text.splitlines():
+                  if re.match(r'^\s*(```|~~~)', line):
+                      in_fence = not in_fence
+                      continue
+                  if not in_fence:
+                      kept.append(re.sub(r'`[^`]*`', '', line))
+              return '\n'.join(kept)
           def anchors(md):
-              text = md.read_text(errors='ignore')
+              text = strip_code(md.read_text(errors='ignore'))
               seen, out = {}, set()
               for h in re.findall(r'^#{1,6}\s+(.*)$', text, re.M):
                   base = slug(h)
@@ -21,17 +35,30 @@ jobs:
                   seen[base] = n + 1
                   out.add(base if n == 0 else f"{base}-{n}")
               return out
+          root = pathlib.Path('.').resolve()
           broken = []
           for md in pathlib.Path('.').rglob('*.md'):
               if '.git' in md.parts:
                   continue
-              for m in re.finditer(r'\]\(([^)]+)\)', md.read_text(errors='ignore')):
-                  link = m.group(1).strip()
-                  if link.startswith(('http://', 'https://', 'mailto:')):
+              text = strip_code(md.read_text(errors='ignore'))
+              # inline links/images plus reference-style definitions
+              links = re.findall(r'\]\(\s*(<[^>]+>|[^\s)]+)(?:\s+"[^"]*")?\s*\)', text)
+              links += re.findall(r'^\s{0,3}\[[^\]]+\]:\s*(<[^>]+>|\S+)', text, re.M)
+              for raw in links:
+                  link = raw[1:-1] if raw.startswith('<') else raw
+                  if link.startswith(('http://', 'https://', 'mailto:', 'ftp:', 'data:', 'tel:')):
                       continue
                   path, _, frag = link.partition('#')
-                  target = md if not path else md.parent / urllib.parse.unquote(path)
-                  if path and not target.exists():
+                  path = urllib.parse.unquote(path)
+                  if path.startswith('/'):
+                      broken.append(f"{md}: {link} (absolute path)")
+                      continue
+                  target = md if not path else md.parent / path
+                  if path and not target.resolve().is_relative_to(root):
+                      # ../ past the repo root is broken on GitHub even
+                      # if the file happens to exist on this disk.
+                      broken.append(f"{md}: {link} (escapes repo)")
+                  elif path and not target.exists():
                       broken.append(f"{md}: {link}")
                   elif frag and target.suffix == '.md' and urllib.parse.unquote(frag) not in anchors(target):
                       broken.append(f"{md}: {link} (no such heading)")

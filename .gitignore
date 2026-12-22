@@ -7,6 +7,9 @@
 *.pem
 *.key
 id_rsa*
+id_ed25519*
+credentials*
+*secret*
 # OS / editor / caches
 .DS_Store
 __pycache__/
