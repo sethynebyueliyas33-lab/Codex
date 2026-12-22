@@ -1,0 +1,33 @@
+name: ci
+on: [push, pull_request]
+jobs:
+  docs:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Relative Markdown links resolve
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys
+          broken = []
+          for md in pathlib.Path('.').rglob('*.md'):
+              if '.git' in md.parts:
+                  continue
+              for m in re.finditer(r'\]\(([^)]+)\)', md.read_text(errors='ignore')):
+                  link = m.group(1).strip()
+                  if link.startswith(('http://', 'https://', 'mailto:', '#')):
+                      continue
+                  path = link.partition('#')[0]
+                  if path and not (md.parent / path).exists():
+                      broken.append(f"{md}: {link}")
+          if broken:
+              print('\n'.join(broken))
+              sys.exit(1)
+          print('all relative Markdown links resolve')
+          PY
+      - name: Secret scan (fail if obvious credentials slip in)
+        run: |
+          if git grep -nE '(sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[A-Z0-9]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[A-Za-z0-9_-]{20,}|glpat-[A-Za-z0-9_-]{15,}|npm_[A-Za-z0-9]{20,}|[sr]k_(live|test)_[A-Za-z0-9]{16,}|ya29\.[A-Za-z0-9_-]{10,}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}|[0-9]{8,10}:AA[A-Za-z0-9_-]{30,}|BEGIN (RSA |OPENSSH )?PRIVATE KEY)' -- . ':!.github/workflows/ci.yml'; then
+            echo "possible secret found" && exit 1
+          fi
+          echo "no obvious secrets"

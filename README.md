@@ -11,6 +11,7 @@
 | [.agents/skills/aws-ec2-hysteria/SKILL.md](.agents/skills/aws-ec2-hysteria/SKILL.md) | AWS EC2 + Hysteria 2 实战 Skill：用 AWS Agent Toolkit 检查项目与区域、规划 EC2，授权后部署并验收 Hysteria 2 |
 | [index.html](index.html) | Cosmic Curiosity Quiz：单文件静态网页，10 道太空常识题，浏览器直接打开即可玩，无需构建 |
 | [.gitignore](.gitignore) | 忽略 `.env`、cookies、token、密钥等凭据与会话文件，防止误提交 |
+| [.github/workflows/ci.yml](.github/workflows/ci.yml) | CI：相对链接检查 + 密钥扫描，守住「只存占位符」 |
 
 ## 怎么用
 
