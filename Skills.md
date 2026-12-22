@@ -6,6 +6,26 @@
 >
 > 目标：让 AI 能够根据服务器环境选择协议、生成客户端配置、检查安全问题，并明确告诉用户哪些服务可能无法通过云服务器节点正常使用。
 
+## 目录
+
+- [0. 使用原则](#0-使用原则)
+- [1. AI 接到任务后应该先做什么](#1-ai-接到任务后应该先做什么)
+- [2. 协议怎么选](#2-协议怎么选)
+- [3. Google Cloud 免费服务器运行方案](#3-google-cloud-免费服务器运行方案)
+- [4. 默认部署结构](#4-默认部署结构)
+- [5. 节点输出规则](#5-节点输出规则)
+- [6. 访问能力与限制](#6-访问能力与限制)
+- [7. 访问矩阵输出模板](#7-访问矩阵输出模板)
+- [8. 安全配置规则](#8-安全配置规则)
+- [9. 凭据占位符](#9-凭据占位符)
+- [10. 测试流程](#10-测试流程)
+- [11. Agent 最终回答模板](#11-agent-最终回答模板)
+- [12. Google Cloud 成本保护](#12-google-cloud-成本保护)
+- [13. 参考资料](#13-参考资料)
+- [14. 定期维护与版本更新](#14-定期维护与版本更新)
+- [15. 最终原则](#15-最终原则)
+- [16. AWS Agent Toolkit + EC2 + Hysteria 2 实践](#16-aws-agent-toolkit--ec2--hysteria-2-实践)
+
 ---
 
 ## 0. 使用原则
@@ -34,7 +54,7 @@
 
 ---
 
-# 1. AI 接到任务后应该先做什么
+## 1. AI 接到任务后应该先做什么
 
 当用户让你“生成 VPN / 代理节点”时，不要直接吐一大段配置。
 
@@ -53,9 +73,9 @@
 
 ---
 
-# 2. 协议怎么选
+## 2. 协议怎么选
 
-## 2.1 简单结论
+### 2.1 简单结论
 
 如果不知道选哪个，可以按下面的顺序：
 
@@ -161,7 +181,7 @@ SOCKS5 只是代理接口，不应被当成现代加密 VPN 协议。
 
 ---
 
-## 2.2 场景匹配度参考（不是速度排名）
+### 2.2 场景匹配度参考（不是速度排名）
 
 | 需求 | 推荐协议 | 结论 |
 | --- | --- | --- |
@@ -176,9 +196,9 @@ SOCKS5 只是代理接口，不应被当成现代加密 VPN 协议。
 
 ---
 
-# 3. Google Cloud 免费服务器运行方案
+## 3. Google Cloud 免费服务器运行方案
 
-## 3.1 Free Tier 默认选择
+### 3.1 Free Tier 默认选择
 
 如果用户明确要求“Google Cloud 免费服务器”，优先使用 Compute Engine Free Tier 支持的 `e2-micro`。
 
@@ -213,7 +233,7 @@ VPN / 代理最容易产生费用的地方不是 VM 本身，而是网络出站�
 
 ---
 
-## 3.2 地区选择
+### 3.2 地区选择
 
 默认优先：
 
@@ -236,7 +256,7 @@ us-west1
 
 ---
 
-# 4. 默认部署结构
+## 4. 默认部署结构
 
 推荐主节点：
 
@@ -288,7 +308,7 @@ Google Cloud
 
 ---
 
-# 5. 节点输出规则
+## 5. 节点输出规则
 
 Agent 生成节点后，优先同时输出以下格式：
 
@@ -312,9 +332,9 @@ GCP-US-West-WG
 
 ---
 
-# 6. 访问能力与限制
+## 6. 访问能力与限制
 
-## 6.1 必须先说明
+### 6.1 必须先说明
 
 Google Cloud 的公网 IP 属于**数据中心 IP**。
 
@@ -336,7 +356,7 @@ Google Cloud 的公网 IP 属于**数据中心 IP**。
 
 ---
 
-## 6.2 通常可以正常访问
+### 6.2 通常可以正常访问
 
 以下类型网站通常只要求普通 HTTPS 连接，因此一般可以正常使用：
 
@@ -352,7 +372,7 @@ Google Cloud 的公网 IP 属于**数据中心 IP**。
 
 ---
 
-## 6.3 可以访问，但可能触发额外验证
+### 6.3 可以访问，但可能触发额外验证
 
 以下服务经常会根据数据中心 IP、登录地点和账户历史触发额外风控：
 
@@ -377,7 +397,7 @@ Google Cloud 的公网 IP 属于**数据中心 IP**。
 
 ---
 
-## 6.4 不应承诺可用 / 经常受限制
+### 6.4 不应承诺可用 / 经常受限制
 
 ### Netflix
 
@@ -426,7 +446,7 @@ Agent 可以做普通连通性测试，但不得保证某个机房 IP 一定能�
 
 ---
 
-## 6.5 高风控网站
+### 6.5 高风控网站
 
 以下网站即使技术上能连接，也可能拒绝数据中心 IP：
 
@@ -441,7 +461,7 @@ Agent 可以做普通连通性测试，但不得保证某个机房 IP 一定能�
 
 ---
 
-# 7. 访问矩阵输出模板
+## 7. 访问矩阵输出模板
 
 每次生成节点后，Agent 都应该附上：
 
@@ -462,9 +482,9 @@ Agent 不得把“网页能打开”误写成“流媒体内容已解锁”。
 
 ---
 
-# 8. 安全配置规则
+## 8. 安全配置规则
 
-## 8.1 VLESS
+### 8.1 VLESS
 
 - 必须配合安全传输层使用
 - UUID 必须随机生成
@@ -472,14 +492,14 @@ Agent 不得把“网页能打开”误写成“流媒体内容已解锁”。
 - 不同用户建议使用不同凭据
 - 只开放必要端口
 
-## 8.2 TLS
+### 8.2 TLS
 
 - 优先 TLS 1.3
 - 使用有效证书
 - 配置证书自动续期
 - 不关闭证书校验来“解决问题”
 
-## 8.3 Google Cloud Firewall
+### 8.3 Google Cloud Firewall
 
 默认拒绝不需要的入站。
 
@@ -489,7 +509,7 @@ SSH 管理入口应尽量限制来源，并优先使用 Google Cloud 的安全�
 
 不要将管理面板暴露到 `0.0.0.0/0`。
 
-## 8.4 组件版本与安全更新
+### 8.4 组件版本与安全更新
 
 截至 2026-11-16 核对的官方发布信息：
 
@@ -505,7 +525,7 @@ SSH 管理入口应尽量限制来源，并优先使用 Google Cloud 的安全�
 
 ---
 
-# 9. 凭据占位符
+## 9. 凭据占位符
 
 统一使用：
 
@@ -527,7 +547,7 @@ SSH 管理入口应尽量限制来源，并优先使用 Google Cloud 的安全�
 
 ---
 
-# 10. 测试流程
+## 10. 测试流程
 
 节点生成后依次测试：
 
@@ -546,7 +566,7 @@ SSH 管理入口应尽量限制来源，并优先使用 Google Cloud 的安全�
 
 ---
 
-# 11. Agent 最终回答模板
+## 11. Agent 最终回答模板
 
 每次部署完成后，最终回答必须包含：
 
@@ -577,7 +597,7 @@ Netflix《龙珠超》：❌ 不承诺
 
 ---
 
-# 12. Google Cloud 成本保护
+## 12. Google Cloud 成本保护
 
 部署前必须：
 
@@ -593,7 +613,7 @@ Netflix《龙珠超》：❌ 不承诺
 
 ---
 
-# 13. 参考资料
+## 13. 参考资料
 
 Google Cloud Free Tier：
 https://cloud.google.com/free
@@ -654,7 +674,7 @@ https://help.netflix.com/en/node/114701
 
 ---
 
-# 14. 定期维护与版本更新
+## 14. 定期维护与版本更新
 
 - 维护目标：定期核验 Google Cloud Free Tier、外部 IPv4、Premium / Standard Network Service Tier、Spend Cap 合格范围、计费 / Network Egress、Xray / Hysteria / sing-box / Mihomo / WireGuard / Shadowrocket、Agent Skills 规范和流媒体 / 网站访问限制。
 - 资料优先级：官方文档、官方 GitHub Release / 安全公告；不将论坛传闻、营销话术或单次测速作为既定事实。
@@ -672,7 +692,7 @@ Agent Skills 标准：https://agentskills.io/specification
 
 ---
 
-# 15. 最终原则
+## 15. 最终原则
 
 > **Google Cloud 提供服务器，协议负责传输，Skill 负责把经验留下来，Agent 负责执行。**
 
@@ -683,9 +703,9 @@ Agent Skills 标准：https://agentskills.io/specification
 
 ---
 
-# 16. AWS Agent Toolkit + EC2 + Hysteria 2 实践
+## 16. AWS Agent Toolkit + EC2 + Hysteria 2 实践
 
-## 16.1 本次实践记录（2026-11-25）
+### 16.1 本次实践记录（2026-11-25）
 
 根据用户提供的操作截图，本次使用 AWS Agent Toolkit for AWS 配合 AI Agent 完成 AWS 环境检查与 EC2 部署：
 
@@ -697,7 +717,7 @@ Agent Skills 标准：https://agentskills.io/specification
 - TLS：使用自签证书与 pinSHA256；客户端保持证书校验开启（`insecure` 关闭），SNI 记录为 `www.bing.com`。
 - 已生成二维码和 Clash 订阅配置；截图未证明客户端端到端连接、DNS、网页访问、速度或长期稳定性，因此这些项目仍标记为未验证。
 
-## 16.2 Agent Toolkit 官方资料
+### 16.2 Agent Toolkit 官方资料
 
 - AWS 官方 GitHub：https://github.com/aws/agent-toolkit-for-aws
 - 官方 setup.md：https://raw.githubusercontent.com/aws/agent-toolkit-for-aws/refs/heads/main/setup-instructions/setup.md
@@ -707,7 +727,7 @@ Agent Skills 标准：https://agentskills.io/specification
 
 注意：Agent Toolkit 服务指令使用 `us-east-1`，而用户 EC2 项目区域为 `ap-southeast-2`。两者用途不同，不要混淆。New AWS Experience 的项目区域以项目设置为准；一次项目无法切换区域的提示，不代表所有 AWS 账户均受同样限制。
 
-## 16.3 本次 EC2 / Hysteria 2 资源参数
+### 16.3 本次 EC2 / Hysteria 2 资源参数
 
 | 项目 | 本次记录 |
 | --- | --- |
@@ -722,7 +742,7 @@ Agent Skills 标准：https://agentskills.io/specification
 
 这些参数只作为一次部署案例。不得把 t3.micro / gp3 写成无条件永久免费；部署前核对账户 Free Tier 资格、使用期限、磁盘、公网 IPv4、出站流量与其他资源费用。SSH 管理端口应限制来源，不能默认对全网开放。
 
-## 16.4 安全与验收
+### 16.4 安全与验收
 
 - 不在公开仓库提交 AWS Account ID、Access Key、Secret Key、实例 ID、公网 IP、Hysteria 密码、证书私钥、有效 pin、二维码或 Clash 订阅链接。
 - 自签证书必须通过 pinSHA256 正确校验；不要以关闭客户端证书校验作为常规解决方案。
@@ -739,7 +759,7 @@ Agent Skills 标准：https://agentskills.io/specification
 - Hysteria 2 文档：https://v2.hysteria.network/
 - Hysteria Releases：https://github.com/HyNetworks/hysteria/releases
 
-## 16.5 对应 Agent Skill
+### 16.5 对应 Agent Skill
 
 标准入口：[.agents/skills/aws-ec2-hysteria/SKILL.md](.agents/skills/aws-ec2-hysteria/SKILL.md)。
 
