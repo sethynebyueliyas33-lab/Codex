@@ -47,10 +47,12 @@ jobs:
               links += re.findall(r'^\s{0,3}\[(?!\^)[^\]]+\]:\s*(<[^>]+>|\S+)', text, re.M)
               for raw in links:
                   link = raw[1:-1] if raw.startswith('<') else raw
-                  if link.startswith(('http://', 'https://', '//', 'mailto:', 'ftp:', 'data:', 'tel:')):
+                  # Schemes are case-insensitive: HTTPS:// is external.
+                  if link.lower().startswith(('http://', 'https://', '//', 'mailto:', 'ftp:', 'data:', 'tel:')):
                       continue
                   path, _, frag = link.partition('#')
-                  path = urllib.parse.unquote(path)
+                  # GitHub query strings (?plain=1) are not part of the path.
+                  path = urllib.parse.unquote(path.partition('?')[0])
                   if path.startswith('/'):
                       broken.append(f"{md}: {link} (absolute path)")
                       continue
