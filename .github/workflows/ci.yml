@@ -72,6 +72,17 @@ jobs:
               links = re.findall(r'\]\(\s*(<[^>]+>|[^\s()]+(?:\([^\s()]*\)[^\s()]*)*)(?:\s+(?:"[^"]*"|\'[^\']*\'|\([^)]*\)))?\s*\)', text)
               # footnote definitions ([^1]: prose) are not links
               links += re.findall(r'^\s{0,3}\[(?!\^)[^\]]+\]:\s*(<[^>]+>|\S+)', text, re.M)
+              # A full/collapsed reference link whose label has no
+              # definition renders as literal [text][label] on GitHub;
+              # the target check above never sees it. Labels match
+              # case-insensitively with whitespace collapsed.
+              def norm(label):
+                  return ' '.join(label.split()).lower()
+              defined = {norm(m) for m in re.findall(r'^\s{0,3}\[(?!\^)([^\]]+)\]:', text, re.M)}
+              for text_part, label in re.findall(r'!?\[([^\]]+)\]\[([^\]]*)\]', text):
+                  use = norm(label or text_part)
+                  if use and use not in defined:
+                      broken.append(f"{md}: [{text_part}][{label}] (undefined reference label)")
               for raw in links:
                   link = raw[1:-1] if raw.startswith('<') else raw
                   # Schemes are case-insensitive: HTTPS:// is external.
