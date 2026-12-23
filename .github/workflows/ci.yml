@@ -72,6 +72,13 @@ jobs:
               links = re.findall(r'\]\(\s*(<[^>]+>|[^\s()]+(?:\([^\s()]*\)[^\s()]*)*)(?:\s+(?:"[^"]*"|\'[^\']*\'|\([^)]*\)))?\s*\)', text)
               # footnote definitions ([^1]: prose) are not links
               links += re.findall(r'^\s{0,3}\[(?!\^)[^\]]+\]:\s*(<[^>]+>|\S+)', text, re.M)
+              # Raw HTML in Markdown renders on GitHub too: an
+              # <a href>/<img src> to a renamed file 404s exactly like
+              # a Markdown link, but the patterns above never see it.
+              links += [next((g for g in groups if g), '') for groups in re.findall(
+                  r'<(?:a|img|link|script|source|video|audio|iframe)\b[^>]*?'
+                  r'\b(?:href|src)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))',
+                  text, re.I)]
               # A full/collapsed reference link whose label has no
               # definition renders as literal [text][label] on GitHub;
               # the target check above never sees it. Labels match
