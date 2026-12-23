@@ -138,7 +138,14 @@ jobs:
               if dup: broken.append(f"{html}: duplicate id(s) {dup}")
               # JS lookups of a renamed/missing id break the page at runtime;
               # CI previously never parsed the HTML at all.
-              for ref in sorted(set(re.findall(r'''(?:getElementById|\$)\(\s*["']([^"']+)["']\s*\)''', text))):
+              # querySelector('#id ...') is the same lookup in selector
+              # form and was invisible to the getElementById pattern;
+              # only a leading #id is checked (class/attr selectors and
+              # '#id' later in a compound selector are not id lookups
+              # this can judge without a DOM).
+              lookups=set(re.findall(r'''(?:getElementById|\$)\(\s*["']([^"']+)["']\s*\)''', text))
+              lookups|=set(re.findall(r'''querySelector(?:All)?\(\s*["'`]#([\w-]+)''', text))
+              for ref in sorted(lookups):
                   if ref not in defined:
                       broken.append(f"{html}: JS looks up missing id #{ref}")
               for ref in p.refs:
