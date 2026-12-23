@@ -97,6 +97,50 @@ jobs:
               sys.exit(1)
           print('all relative Markdown links and anchors resolve')
           PY
+      - name: HTML ids, JS id lookups and local refs resolve
+        run: |
+          python3 - <<'PY'
+          import pathlib, re, sys, urllib.parse
+          from html.parser import HTMLParser
+          class P(HTMLParser):
+              def __init__(self):
+                  super().__init__(); self.ids=[]; self.refs=[]
+              def handle_starttag(self, tag, attrs):
+                  d=dict(attrs)
+                  if d.get('id'): self.ids.append(d['id'])
+                  for k in ('href','src'):
+                      if d.get(k): self.refs.append(d[k])
+          root=pathlib.Path('.').resolve(); broken=[]
+          for html in pathlib.Path('.').rglob('*.html'):
+              if '.git' in html.parts: continue
+              text=html.read_text(errors='ignore'); p=P(); p.feed(text)
+              # ids created later via innerHTML templates count as defined
+              defined=set(p.ids)|set(re.findall(r'''\bid\s*=\s*["']([^"']+)["']''', text))
+              dup=sorted({i for i in p.ids if p.ids.count(i)>1})
+              if dup: broken.append(f"{html}: duplicate id(s) {dup}")
+              # JS lookups of a renamed/missing id break the page at runtime;
+              # CI previously never parsed the HTML at all.
+              for ref in sorted(set(re.findall(r'''(?:getElementById|\$)\(\s*["']([^"']+)["']\s*\)''', text))):
+                  if ref not in defined:
+                      broken.append(f"{html}: JS looks up missing id #{ref}")
+              for ref in p.refs:
+                  if ref.lower().startswith(('http://','https://','//','mailto:','data:','tel:','javascript:')):
+                      continue
+                  path,_,frag=ref.partition('#')
+                  path=urllib.parse.unquote(path.partition('?')[0])
+                  if path.startswith('/'):
+                      broken.append(f"{html}: {ref} (absolute path)"); continue
+                  target=html if not path else html.parent/path
+                  if path and not target.resolve().is_relative_to(root):
+                      broken.append(f"{html}: {ref} (escapes repo)")
+                  elif path and not target.exists():
+                      broken.append(f"{html}: {ref}")
+                  elif frag and target==html and urllib.parse.unquote(frag) not in defined:
+                      broken.append(f"{html}: {ref} (no such id)")
+          if broken:
+              print('\n'.join(broken)); sys.exit(1)
+          print('HTML ids, JS id lookups and local refs resolve')
+          PY
       - name: Secret scan (fail if obvious credentials slip in)
         run: |
           if git grep -nE '(sk-[A-Za-z0-9_-]{20,}|gh[pousr]_[A-Za-z0-9]{20,}|github_pat_[A-Za-z0-9_]{20,}|AKIA[A-Z0-9]{16}|xox[baprs]-[A-Za-z0-9-]{10,}|AIza[A-Za-z0-9_-]{20,}|glpat-[A-Za-z0-9_-]{15,}|npm_[A-Za-z0-9]{20,}|[sr]k_(live|test)_[A-Za-z0-9]{16,}|ya29\.[A-Za-z0-9_-]{10,}|SG\.[A-Za-z0-9_-]{16,}\.[A-Za-z0-9_-]{16,}|eyJ[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}\.[A-Za-z0-9_-]{8,}|[0-9]{8,10}:AA[A-Za-z0-9_-]{30,}|BEGIN (RSA |OPENSSH )?PRIVATE KEY)' -- . ':!.github/workflows/ci.yml'; then
