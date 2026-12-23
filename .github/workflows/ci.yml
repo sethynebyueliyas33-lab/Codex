@@ -78,10 +78,15 @@ jobs:
               # <video poster> is fetched like src and embed/track/input
               # carry src; attribute values are entity-decoded by the
               # browser (href="a&amp;b.md" is file a&b.md).
-              links += [html_lib.unescape(next((g for g in groups if g), '')) for groups in re.findall(
-                  r'<(?:a|img|link|script|source|video|audio|iframe|embed|track|input)\b[^>]*?'
-                  r'\b(?:href|src|poster)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))',
-                  text, re.I)]
+              # Scan every attribute of every tag: one match per tag
+              # stops at the first href/src/poster, so <video src="ok"
+              # poster="renamed.jpg"> passed with a broken poster.
+              for tag in re.findall(
+                      r'<(?:a|img|link|script|source|video|audio|iframe|embed|track|input)\b[^>]*>',
+                      text, re.I):
+                  links += [html_lib.unescape(next((g for g in groups if g), '')) for groups in re.findall(
+                      r'\b(?:href|src|poster)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))',
+                      tag, re.I)]
               # srcset candidates are fetched like src; a URL runs to
               # whitespace (data: URIs keep their comma), descriptors
               # run to the next comma.
