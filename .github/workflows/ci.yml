@@ -17,23 +17,47 @@ jobs:
               return re.sub(r'[^\w\- ]', '', heading.strip().lower()).replace(' ', '-')
           def strip_code(text):
               # Example links in fenced/inline code are documentation,
-              # not links that must resolve.
-              kept, in_fence = [], False
+              # not links that must resolve. Fences close only on the
+              # same char with at least the opening run length (a ````
+              # fence showing a ``` example stays open), and a code
+              # span closes only with an equal-length backtick run
+              # (``code ` inside`` is one span).
+              kept, fence = [], None
               for line in text.splitlines():
-                  if re.match(r'^\s*(```|~~~)', line):
-                      in_fence = not in_fence
+                  m = re.match(r'^ {0,3}(`{3,}|~{3,})(.*)$', line)
+                  if fence is None:
+                      if m and not (m.group(1).startswith('`') and '`' in m.group(2)):
+                          fence = (m.group(1)[0], len(m.group(1)))
+                          continue
+                  elif m and m.group(1)[0] == fence[0] and len(m.group(1)) >= fence[1] and not m.group(2).strip():
+                      fence = None
                       continue
-                  if not in_fence:
-                      kept.append(re.sub(r'`[^`]*`', '', line))
+                  if fence is None:
+                      kept.append(re.sub(r'(`+)(?:(?!\1).)*?\1(?!`)', '', line))
               return '\n'.join(kept)
           def anchors(md):
               text = strip_code(md.read_text(errors='ignore'))
               seen, out = {}, set()
-              for h in re.findall(r'^#{1,6}\s+(.*)$', text, re.M):
-                  base = slug(h)
+              def add(heading):
+                  # Closed ATX ("## Title ##"): the closing hashes are
+                  # not part of the heading GitHub slugs.
+                  heading = re.sub(r'\s+#+\s*$', '', heading)
+                  base = slug(heading)
                   n = seen.get(base, 0)
                   seen[base] = n + 1
                   out.add(base if n == 0 else f"{base}-{n}")
+              lines = text.splitlines()
+              for i, line in enumerate(lines):
+                  m = re.match(r'#{1,6}\s+(.*)$', line)
+                  if m:
+                      add(m.group(1))
+                  elif (i + 1 < len(lines)
+                          and re.fullmatch(r'\s*(=+|-+)\s*', lines[i + 1])
+                          and line.strip() and '|' not in line
+                          and not line.lstrip().startswith(('#', '-', '*', '>'))):
+                      # Setext heading (text underlined ===/---); a
+                      # table header over --- is not a heading.
+                      add(line.strip())
               return out
           root = pathlib.Path('.').resolve()
           broken = []
@@ -42,7 +66,10 @@ jobs:
                   continue
               text = strip_code(md.read_text(errors='ignore'))
               # inline links/images plus reference-style definitions
-              links = re.findall(r'\]\(\s*(<[^>]+>|[^\s)]+)(?:\s+"[^"]*")?\s*\)', text)
+              # Bare targets may hold one level of balanced parens
+              # (file(1).md); titles may be "double", 'single' or
+              # (paren) quoted, else a broken titled link is invisible.
+              links = re.findall(r'\]\(\s*(<[^>]+>|[^\s()]+(?:\([^\s()]*\)[^\s()]*)*)(?:\s+(?:"[^"]*"|\'[^\']*\'|\([^)]*\)))?\s*\)', text)
               # footnote definitions ([^1]: prose) are not links
               links += re.findall(r'^\s{0,3}\[(?!\^)[^\]]+\]:\s*(<[^>]+>|\S+)', text, re.M)
               for raw in links:
