@@ -10,7 +10,8 @@ jobs:
       - name: Relative Markdown links resolve
         run: |
           python3 - <<'PY'
-          import html as html_lib, pathlib, re, sys, urllib.parse
+          import pathlib, re, sys, urllib.parse
+          from html.parser import HTMLParser
           def slug(heading):
               # GitHub anchor slug: lowercase, drop punctuation, spaces to '-'
               heading = re.sub(r'\[([^\]]*)\]\([^)]*\)', r'\1', heading)
@@ -34,7 +35,11 @@ jobs:
                       continue
                   if fence is None:
                       kept.append(re.sub(r'(`+)(?:(?!\1).)*?\1(?!`)', '', line))
-              return '\n'.join(kept)
+              # HTML comments render as nothing on GitHub: commented-out
+              # links must not flag and commented headings create no
+              # anchor. After code stripping, so <!-- in a code sample
+              # stays documentation; unterminated comment eats the rest.
+              return re.sub(r'<!--.*?(?:-->|\Z)', '', '\n'.join(kept), flags=re.S)
           def anchors(md):
               text = strip_code(md.read_text(errors='ignore'))
               seen, out = {}, set()
@@ -76,41 +81,43 @@ jobs:
               # <a href>/<img src> to a renamed file 404s exactly like
               # a Markdown link, but the patterns above never see it.
               # <video poster> is fetched like src and embed/track/input
-              # carry src; attribute values are entity-decoded by the
-              # browser (href="a&amp;b.md" is file a&b.md).
-              # Scan every attribute of every tag: one match per tag
-              # stops at the first href/src/poster, so <video src="ok"
-              # poster="renamed.jpg"> passed with a broken poster.
-              for tag in re.findall(
-                      r'<(?:a|img|link|script|source|video|audio|iframe|embed|track|input)\b[^>]*>',
-                      text, re.I):
-                  links += [html_lib.unescape(next((g for g in groups if g), '')) for groups in re.findall(
-                      r'\b(?:href|src|poster)\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))',
-                      tag, re.I)]
-              # srcset candidates are fetched like src; a URL runs to
-              # whitespace (data: URIs keep their comma), descriptors
-              # run to the next comma.
-              for groups in re.findall(
-                      r'<(?:img|source)\b[^>]*?\bsrcset\s*=\s*(?:"([^"]*)"|\'([^\']*)\'|([^\s>]+))',
-                      text, re.I):
-                  value = html_lib.unescape(next((g for g in groups if g), ''))
-                  i, n = 0, len(value)
-                  while i < n:
-                      while i < n and value[i] in ' \t\n\r\f,':
-                          i += 1
-                      if i >= n:
-                          break
-                      start = i
-                      while i < n and value[i] not in ' \t\n\r\f':
-                          i += 1
-                      url = value[start:i]
-                      if url.endswith(','):
-                          url = url.rstrip(',')
-                      else:
-                          while i < n and value[i] != ',':
-                              i += 1
-                      if url:
-                          links.append(url)
+              # carry src; srcset candidates are fetched like src.
+              # A real HTML parser, not regexes: regex extraction
+              # flagged data-src placeholders and href= inside a title
+              # value, yet missed a real href after a '>' inside a
+              # quoted value. The parser also entity-decodes values
+              # (href="a&amp;b.md" is file a&b.md) like the browser.
+              class Targets(HTMLParser):
+                  def handle_starttag(self, tag, attrs):
+                      if tag not in ('a','img','link','script','source',
+                                     'video','audio','iframe','embed','track','input'):
+                          return
+                      for name, value in attrs:
+                          if not value:
+                              continue
+                          if name in ('href','src','poster'):
+                              links.append(value)
+                          elif name == 'srcset' and tag in ('img','source'):
+                              # URL runs to whitespace (data: URIs keep
+                              # their comma), descriptors to next comma.
+                              i, n = 0, len(value)
+                              while i < n:
+                                  while i < n and value[i] in ' \t\n\r\f,':
+                                      i += 1
+                                  if i >= n:
+                                      break
+                                  start = i
+                                  while i < n and value[i] not in ' \t\n\r\f':
+                                      i += 1
+                                  url = value[start:i]
+                                  if url.endswith(','):
+                                      url = url.rstrip(',')
+                                  else:
+                                      while i < n and value[i] != ',':
+                                          i += 1
+                                  if url:
+                                      links.append(url)
+              parser = Targets(); parser.feed(text); parser.close()
               # A full/collapsed reference link whose label has no
               # definition renders as literal [text][label] on GitHub;
               # the target check above never sees it. Labels match
