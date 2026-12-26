@@ -66,6 +66,27 @@ jobs:
               return out
           root = pathlib.Path('.').resolve()
           broken = []
+          # A fragment into an HTML file (other.html#section) must
+          # match an id/name there; only .md targets were checked,
+          # so a renamed section id passed silently. '#top' needs
+          # no id: browsers scroll to the top for it by spec.
+          _html_id_cache = {}
+          def html_ids(target):
+              key = target.resolve()
+              if key not in _html_id_cache:
+                  text = target.read_text(errors='ignore')
+                  class Ids(HTMLParser):
+                      def __init__(self):
+                          super().__init__(); self.ids = set()
+                      def handle_starttag(self, tag, attrs):
+                          d = dict(attrs)
+                          if d.get('id'): self.ids.add(d['id'])
+                          if tag == 'a' and d.get('name'): self.ids.add(d['name'])
+                  parser = Ids(); parser.feed(text); parser.close()
+                  # ids created later via innerHTML templates count
+                  parser.ids |= set(re.findall(r'\bid\s*=\s*["\']([^"\']+)["\']', text))
+                  _html_id_cache[key] = parser.ids
+              return _html_id_cache[key]
           for md in pathlib.Path('.').rglob('*.md'):
               if '.git' in md.parts:
                   continue
@@ -149,6 +170,8 @@ jobs:
                       broken.append(f"{md}: {link}")
                   elif frag and target.suffix == '.md' and urllib.parse.unquote(frag) not in anchors(target):
                       broken.append(f"{md}: {link} (no such heading)")
+                  elif frag and target.suffix in ('.html', '.htm') and urllib.parse.unquote(frag).lower() != 'top' and urllib.parse.unquote(frag) not in html_ids(target):
+                      broken.append(f"{md}: {link} (no such id)")
           if broken:
               print('\n'.join(broken))
               sys.exit(1)
@@ -161,10 +184,11 @@ jobs:
           from html.parser import HTMLParser
           class P(HTMLParser):
               def __init__(self):
-                  super().__init__(); self.ids=[]; self.refs=[]
+                  super().__init__(); self.ids=[]; self.names=[]; self.refs=[]
               def handle_starttag(self, tag, attrs):
                   d=dict(attrs)
                   if d.get('id'): self.ids.append(d['id'])
+                  if tag=='a' and d.get('name'): self.names.append(d['name'])  # separate: id==name on one <a> is not a duplicate id
                   for k in ('href','src','poster'):
                       if d.get(k): self.refs.append(d[k])
                   if d.get('srcset'):
@@ -182,11 +206,20 @@ jobs:
                               while i<n and value[i]!=',': i+=1
                           if url: self.refs.append(url)
           root=pathlib.Path('.').resolve(); broken=[]
+          # Fragment targets in other HTML files: only same-file
+          # fragments were checked, so other.html#renamed passed.
+          _id_cache={}
+          def ids_of(target):
+              key=target.resolve()
+              if key not in _id_cache:
+                  text=target.read_text(errors='ignore'); q=P(); q.feed(text)
+                  _id_cache[key]=set(q.ids)|set(q.names)|set(re.findall(r'''\bid\s*=\s*["']([^"']+)["']''', text))
+              return _id_cache[key]
           for html in pathlib.Path('.').rglob('*.html'):
               if '.git' in html.parts: continue
               text=html.read_text(errors='ignore'); p=P(); p.feed(text)
               # ids created later via innerHTML templates count as defined
-              defined=set(p.ids)|set(re.findall(r'''\bid\s*=\s*["']([^"']+)["']''', text))
+              defined=set(p.ids)|set(p.names)|set(re.findall(r'''\bid\s*=\s*["']([^"']+)["']''', text))
               dup=sorted({i for i in p.ids if p.ids.count(i)>1})
               if dup: broken.append(f"{html}: duplicate id(s) {dup}")
               # JS lookups of a renamed/missing id break the page at runtime;
@@ -213,7 +246,9 @@ jobs:
                       broken.append(f"{html}: {ref} (escapes repo)")
                   elif path and not target.exists():
                       broken.append(f"{html}: {ref}")
-                  elif frag and target==html and urllib.parse.unquote(frag) not in defined:
+                  elif frag and urllib.parse.unquote(frag).lower()!='top' and (target==html or target.suffix in ('.html','.htm')) and urllib.parse.unquote(frag) not in (defined if target==html else ids_of(target)):
+                      # '#top' scrolls to the top by spec, no id needed;
+                      # it used to false-flag on pages without id="top".
                       broken.append(f"{html}: {ref} (no such id)")
           if broken:
               print('\n'.join(broken)); sys.exit(1)
